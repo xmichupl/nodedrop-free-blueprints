@@ -2,7 +2,7 @@
 
 Ready-to-import `.json` AI automation workflows for **n8n** and **Make.com**. Every workflow below is **MIT-licensed, free to download, and requires no signup** — import the JSON, connect your credentials (works on Google Gemini 2.5 Flash's free API tier), and ship in under 5 minutes.
 
-> **Interactive visual node graphs & search:** [getnodedrop.pages.dev](https://getnodedrop.pages.dev)
+> **Interactive visual node graphs & search:** [getnodedrop.com](https://getnodedrop.com)
 
 ---
 
