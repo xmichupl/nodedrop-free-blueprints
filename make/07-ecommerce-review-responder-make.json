@@ -1,0 +1,70 @@
+{
+  "name": "NodeDrop #07 — E-Commerce Review Responder & Sentiment Radar",
+  "flow": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": { "hook": "YOUR_REVIEW_WEBHOOK_ID" },
+      "metadata": { "designer": { "x": 0, "y": 0 }, "notes": "Receives new reviews from Shopify / Judge.me / WooCommerce" }
+    },
+    {
+      "id": 2,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "mapper": {
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=YOUR_GEMINI_API_KEY",
+        "method": "post",
+        "headers": [{ "name": "Content-Type", "value": "application/json" }],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"contents\":[{\"parts\":[{\"text\":\"Analyze this ecommerce review and return JSON: {sentiment: 'POSITIVE'|'NEUTRAL'|'NEGATIVE', issue_tag: string, empathetic_reply: string, escalate: boolean}. Rating: {{1.rating}}/5 | Product: {{1.product_name}} | Text: {{1.body}}\"}]}],\"generationConfig\":{\"responseMimeType\":\"application/json\"}}",
+        "parseResponse": true
+      },
+      "metadata": { "designer": { "x": 300, "y": 0 }, "notes": "AI classifies sentiment & drafts warm customer reply" }
+    },
+    {
+      "id": 3,
+      "module": "json:ParseJSON",
+      "version": 1,
+      "mapper": { "json": "{{2.data.candidates[].content.parts[].text}}" },
+      "metadata": { "designer": { "x": 580, "y": 0 } }
+    },
+    {
+      "id": 4,
+      "module": "google-sheets:addRow",
+      "version": 2,
+      "mapper": {
+        "spreadsheetId": "YOUR_REVIEWS_SHEET_ID",
+        "sheetId": "Reviews",
+        "values": {
+          "0": "{{1.product_name}}",
+          "1": "{{1.rating}}",
+          "2": "{{3.sentiment}}",
+          "3": "{{3.issue_tag}}",
+          "4": "{{3.empathetic_reply}}"
+        }
+      },
+      "metadata": { "designer": { "x": 860, "y": -100 }, "notes": "Logs defect & sentiment trend" }
+    },
+    {
+      "id": 5,
+      "module": "slack:CreateMessage",
+      "version": 4,
+      "filter": {
+        "name": "Only Urgent Reviews",
+        "conditions": [[{ "a": "{{1.rating}}", "b": "2", "o": "number:lessorequal" }]]
+      },
+      "mapper": {
+        "channelId": "YOUR_CX_URGENT_CHANNEL",
+        "text": ":warning: *Low Review ({{1.rating}}★) on {{1.product_name}}*\nIssue: {{3.issue_tag}}\nSuggested Reply:\n>{{3.empathetic_reply}}"
+      },
+      "metadata": { "designer": { "x": 1140, "y": 100 }, "notes": "Pings support immediately on 1-2 star reviews" }
+    }
+  ],
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "source": "NodeDrop Blueprint #07"
+  }
+}

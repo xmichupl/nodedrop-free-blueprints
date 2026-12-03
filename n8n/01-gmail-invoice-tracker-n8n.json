@@ -1,0 +1,85 @@
+{
+  "name": "NodeDrop #01 — AI Gmail Invoice Extractor to Google Sheets & Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": { "item": [{ "mode": "everyMinute" }] },
+        "filters": { "q": "has:attachment (invoice OR receipt OR billing)" },
+        "simple": false
+      },
+      "id": "gmail-trigger-01",
+      "name": "Gmail Invoice Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [{ "name": "key", "value": "={{ $env.GEMINI_API_KEY }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"Extract invoice metadata from this email and return strict JSON with keys: vendor, invoice_number, invoice_date, due_date, total_amount, currency, category. Email Subject: {{ $json.subject }} | From: {{ $json.from.text }} | Body: {{ $json.text }}\"\n    }]\n  }],\n  \"generationConfig\": { \"responseMimeType\": \"application/json\" }\n}"
+      },
+      "id": "gemini-extract-01",
+      "name": "Gemini AI Invoice Parser",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\nconst parsed = JSON.parse(raw);\nreturn [{\n  json: {\n    vendor: parsed.vendor || 'Unknown Vendor',\n    invoice_number: parsed.invoice_number || 'N/A',\n    invoice_date: parsed.invoice_date || new Date().toISOString().slice(0, 10),\n    due_date: parsed.due_date || 'Upon receipt',\n    total_amount: parsed.total_amount || 0,\n    currency: parsed.currency || 'USD',\n    category: parsed.category || 'Operations',\n    logged_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "parse-json-01",
+      "name": "Normalize Invoice JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "mode": "id", "value": "YOUR_GOOGLE_SHEET_ID" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "Invoices" },
+        "columns": {
+          "mappingMode": "autoMapInputData"
+        }
+      },
+      "id": "sheets-append-01",
+      "name": "Append to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [960, 220]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": { "__rl": true, "mode": "name", "value": "#finance" },
+        "text": "=:receipt: *New Invoice Logged*\\n• *Vendor:* {{ $json.vendor }}\\n• *Invoice #:* {{ $json.invoice_number }}\\n• *Amount:* {{ $json.total_amount }} {{ $json.currency }}\\n• *Due:* {{ $json.due_date }}"
+      },
+      "id": "slack-notify-01",
+      "name": "Slack Finance Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [960, 400]
+    }
+  ],
+  "connections": {
+    "Gmail Invoice Trigger": { "main": [[{ "node": "Gemini AI Invoice Parser", "type": "main", "index": 0 }]] },
+    "Gemini AI Invoice Parser": { "main": [[{ "node": "Normalize Invoice JSON", "type": "main", "index": 0 }]] },
+    "Normalize Invoice JSON": {
+      "main": [[
+        { "node": "Append to Google Sheets", "type": "main", "index": 0 },
+        { "node": "Slack Finance Alert", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "meta": { "templateCredsSetupCompleted": false, "source": "NodeDrop Blueprint #01" }
+}

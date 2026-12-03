@@ -1,0 +1,82 @@
+{
+  "name": "NodeDrop #04 — Automated 6 AM Industry News Radar to Notion & Kit",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "cronExpression", "expression": "0 6 * * 1-5" }] }
+      },
+      "id": "schedule-04",
+      "name": "Weekday 6 AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://hnrss.org/frontpage?count=15"
+      },
+      "id": "rss-read-04",
+      "name": "Fetch Industry RSS Feed",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().slice(0, 15).map((i, idx) => `${idx + 1}. ${i.json.title} (${i.json.link})`).join('\\n');\nreturn [{ json: { headlines: items, date: new Date().toISOString().slice(0, 10) } }];"
+      },
+      "id": "combine-04",
+      "name": "Bundle Top Headlines",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [{ "name": "key", "value": "={{ $env.GEMINI_API_KEY }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"Pick the 5 highest-impact business & AI stories from this list. Write a sharp 90-second executive morning brief in clean Markdown with 'Why it matters' bullets and source URLs.\\n\\n{{ $json.headlines }}\"\n    }]\n  }]\n}"
+      },
+      "id": "gemini-brief-04",
+      "name": "Gemini AI Executive Editor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [920, 300]
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "databaseId": { "__rl": true, "mode": "id", "value": "YOUR_NOTION_DATABASE_ID" },
+        "title": "=Morning Brief — {{ $('Bundle Top Headlines').first().json.date }}",
+        "blockUi": {
+          "blockValues": [
+            {
+              "type": "paragraph",
+              "textContent": "={{ $json.candidates[0].content.parts[0].text }}"
+            }
+          ]
+        }
+      },
+      "id": "notion-save-04",
+      "name": "Save Briefing to Notion",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [1160, 300]
+    }
+  ],
+  "connections": {
+    "Weekday 6 AM Trigger": { "main": [[{ "node": "Fetch Industry RSS Feed", "type": "main", "index": 0 }]] },
+    "Fetch Industry RSS Feed": { "main": [[{ "node": "Bundle Top Headlines", "type": "main", "index": 0 }]] },
+    "Bundle Top Headlines": { "main": [[{ "node": "Gemini AI Executive Editor", "type": "main", "index": 0 }]] },
+    "Gemini AI Executive Editor": { "main": [[{ "node": "Save Briefing to Notion", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "meta": { "source": "NodeDrop Blueprint #04" }
+}

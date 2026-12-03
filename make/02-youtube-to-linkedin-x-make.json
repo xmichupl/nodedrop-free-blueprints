@@ -1,0 +1,89 @@
+{
+  "name": "NodeDrop #02 — 1 YouTube Video to LinkedIn, X Thread & Kit Newsletter",
+  "flow": [
+    {
+      "id": 1,
+      "module": "rss:ActionReadFeed",
+      "version": 1,
+      "parameters": {
+        "url": "https://www.youtube.com/feeds/videos.xml?channel_id=YOUR_CHANNEL_ID",
+        "maxResults": 1
+      },
+      "metadata": { "designer": { "x": 0, "y": 0 }, "notes": "Watches your YouTube channel RSS for new uploads" }
+    },
+    {
+      "id": 2,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {},
+      "mapper": {
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=YOUR_GEMINI_API_KEY",
+        "method": "post",
+        "headers": [{ "name": "Content-Type", "value": "application/json" }],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"contents\":[{\"parts\":[{\"text\":\"Repurpose this YouTube video into JSON with keys: linkedin_post (punchy hook + 5 short bullets), x_thread (array of 6 tweets under 260 chars each), newsletter_subject, newsletter_html. Title: {{1.title}} Description: {{1.description}} URL: {{1.url}}\"}]}],\"generationConfig\":{\"responseMimeType\":\"application/json\"}}",
+        "parseResponse": true
+      },
+      "metadata": { "designer": { "x": 300, "y": 0 }, "notes": "Gemini AI repurposes 1 video into 3 platform-native assets" }
+    },
+    {
+      "id": 3,
+      "module": "json:ParseJSON",
+      "version": 1,
+      "mapper": {
+        "json": "{{2.data.candidates[].content.parts[].text}}"
+      },
+      "metadata": { "designer": { "x": 600, "y": 0 } }
+    },
+    {
+      "id": 4,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 5,
+              "module": "linkedin:CreateUserTextPost",
+              "version": 2,
+              "mapper": {
+                "content": "{{3.linkedin_post}}\n\nWatch full video: {{1.url}}",
+                "visibility": "PUBLIC"
+              },
+              "metadata": { "designer": { "x": 920, "y": -140 }, "notes": "Publishes LinkedIn post" }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 6,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "mapper": {
+                "url": "https://api.kit.com/v4/broadcasts",
+                "method": "post",
+                "headers": [
+                  { "name": "X-Kit-Api-Key", "value": "YOUR_KIT_API_KEY" },
+                  { "name": "Content-Type", "value": "application/json" }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"subject\":\"{{3.newsletter_subject}}\",\"content\":\"{{3.newsletter_html}}\",\"public\":false}"
+              },
+              "metadata": { "designer": { "x": 920, "y": 140 }, "notes": "Creates ready-to-send Kit newsletter draft" }
+            }
+          ]
+        }
+      ],
+      "metadata": { "designer": { "x": 760, "y": 0 } }
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": { "roundtrips": 1, "maxErrors": 3, "autoCommit": true, "sequential": false },
+    "source": "NodeDrop Blueprint #02"
+  }
+}

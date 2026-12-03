@@ -1,0 +1,101 @@
+{
+  "name": "NodeDrop #03 — 24/7 AI Lead Qualifier & ActiveCampaign CRM Router",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nodedrop-lead-intake",
+        "responseMode": "onReceived"
+      },
+      "id": "webhook-lead-03",
+      "name": "Website Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [{ "name": "key", "value": "={{ $env.GEMINI_API_KEY }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"Act as a B2B sales ops analyst. Score this inbound lead from 1 to 100 based on buying intent, clarity, and commercial budget fit. Return strict JSON: {score: number, tier: 'HOT'|'WARM'|'COLD', reason: string, suggested_reply: string}. Lead Name: {{ $json.body.name }} | Email: {{ $json.body.email }} | Company: {{ $json.body.company }} | Message: {{ $json.body.message }}\"\n    }]\n  }],\n  \"generationConfig\": { \"responseMimeType\": \"application/json\" }\n}"
+      },
+      "id": "gemini-score-03",
+      "name": "Gemini AI Lead Scorer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Website Lead Webhook').first().json.body || {};\nconst ai = JSON.parse($input.first().json.candidates?.[0]?.content?.parts?.[0]?.text || '{}');\nreturn [{\n  json: {\n    name: lead.name || 'Prospect',\n    email: lead.email || '',\n    company: lead.company || 'Unknown',\n    score: Number(ai.score || 50),\n    tier: ai.tier || 'WARM',\n    reason: ai.reason || '',\n    suggested_reply: ai.suggested_reply || ''\n  }\n}];"
+      },
+      "id": "merge-lead-03",
+      "name": "Prepare CRM Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [690, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_ACCOUNT.api-us1.com/api/3/contact/sync",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Api-Token", "value": "={{ $env.ACTIVECAMPAIGN_API_KEY }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contact\": {\n    \"email\": \"{{ $json.email }}\",\n    \"firstName\": \"{{ $json.name }}\",\n    \"fieldValues\": [\n      { \"field\": \"1\", \"value\": \"{{ $json.tier }} ({{ $json.score }}/100)\" }\n    ]\n  }\n}"
+      },
+      "id": "activecampaign-sync-03",
+      "name": "Sync to ActiveCampaign CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [{ "value1": "={{ $json.score }}", "operation": "largerEqual", "value2": 75 }]
+        }
+      },
+      "id": "if-hot-03",
+      "name": "Score >= 75?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [940, 420]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": { "__rl": true, "mode": "name", "value": "#sales-hot-leads" },
+        "text": "=:fire: *HOT LEAD ({{ $json.score }}/100)*\\n• *Contact:* {{ $json.name }} ({{ $json.email }})\\n• *Company:* {{ $json.company }}\\n• *Why:* {{ $json.reason }}\\n• *Suggested Reply:*\\n>{{ $json.suggested_reply }}"
+      },
+      "id": "slack-hot-03",
+      "name": "Instant Hot Lead Slack Ping",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [1180, 420]
+    }
+  ],
+  "connections": {
+    "Website Lead Webhook": { "main": [[{ "node": "Gemini AI Lead Scorer", "type": "main", "index": 0 }]] },
+    "Gemini AI Lead Scorer": { "main": [[{ "node": "Prepare CRM Payload", "type": "main", "index": 0 }]] },
+    "Prepare CRM Payload": {
+      "main": [[
+        { "node": "Sync to ActiveCampaign CRM", "type": "main", "index": 0 },
+        { "node": "Score >= 75?", "type": "main", "index": 0 }
+      ]]
+    },
+    "Score >= 75?": { "main": [[{ "node": "Instant Hot Lead Slack Ping", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "meta": { "source": "NodeDrop Blueprint #03" }
+}

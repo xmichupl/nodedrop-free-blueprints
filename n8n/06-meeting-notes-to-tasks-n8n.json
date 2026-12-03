@@ -1,0 +1,91 @@
+{
+  "name": "NodeDrop #06 — Meeting Transcript to Notion Tasks & Reclaim.ai Calendar",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nodedrop-meeting-transcript",
+        "responseMode": "onReceived"
+      },
+      "id": "webhook-meet-06",
+      "name": "Meeting Transcript Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [{ "name": "key", "value": "={{ $env.GEMINI_API_KEY }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"Extract all concrete action items from this meeting transcript. Return strict JSON array of objects: [{title, owner, due_date_iso, duration_minutes, priority}]. Transcript:\\n{{ $json.body.transcript }}\"\n    }]\n  }],\n  \"generationConfig\": { \"responseMimeType\": \"application/json\" }\n}"
+      },
+      "id": "gemini-actions-06",
+      "name": "Gemini Action Item Extractor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.candidates?.[0]?.content?.parts?.[0]?.text || '[]';\nconst tasks = JSON.parse(raw);\nreturn (Array.isArray(tasks) ? tasks : []).map(t => ({ json: t }));"
+      },
+      "id": "split-tasks-06",
+      "name": "Split Into Individual Tasks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "databaseId": { "__rl": true, "mode": "id", "value": "YOUR_NOTION_TASKS_DB_ID" },
+        "title": "={{ $json.title }} ({{ $json.owner }})"
+      },
+      "id": "notion-task-06",
+      "name": "Create Task in Notion",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [960, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.app.reclaim.ai/api/tasks",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.RECLAIM_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"title\": \"{{ $json.title }}\",\n  \"eventCategory\": \"WORK\",\n  \"timeChunksRequired\": {{ Math.max(1, Math.ceil(($json.duration_minutes || 30) / 15)) }},\n  \"minChunkSize\": 2,\n  \"maxChunkSize\": 4\n}"
+      },
+      "id": "reclaim-book-06",
+      "name": "Auto-Schedule in Reclaim.ai",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 400]
+    }
+  ],
+  "connections": {
+    "Meeting Transcript Webhook": { "main": [[{ "node": "Gemini Action Item Extractor", "type": "main", "index": 0 }]] },
+    "Gemini Action Item Extractor": { "main": [[{ "node": "Split Into Individual Tasks", "type": "main", "index": 0 }]] },
+    "Split Into Individual Tasks": {
+      "main": [[
+        { "node": "Create Task in Notion", "type": "main", "index": 0 },
+        { "node": "Auto-Schedule in Reclaim.ai", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "meta": { "source": "NodeDrop Blueprint #06" }
+}

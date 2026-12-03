@@ -1,0 +1,72 @@
+{
+  "name": "NodeDrop #05 — Blog Post to Studio Audio Podcast with ElevenLabs",
+  "flow": [
+    {
+      "id": 1,
+      "module": "google-sheets:watchRows",
+      "version": 2,
+      "parameters": {
+        "spreadsheetId": "YOUR_SPREADSHEET_ID",
+        "sheetId": "Articles",
+        "limit": 1
+      },
+      "metadata": { "designer": { "x": 0, "y": 0 }, "notes": "Triggers when you paste an article URL into Google Sheets" }
+    },
+    {
+      "id": 2,
+      "module": "http:ActionGetFile",
+      "version": 3,
+      "mapper": { "url": "{{1.`0`}}" },
+      "metadata": { "designer": { "x": 280, "y": 0 }, "notes": "Fetches article webpage HTML" }
+    },
+    {
+      "id": 3,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "mapper": {
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=YOUR_GEMINI_API_KEY",
+        "method": "post",
+        "headers": [{ "name": "Content-Type", "value": "application/json" }],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"contents\":[{\"parts\":[{\"text\":\"Convert this article into a lively, natural 90-second spoken audio narration script. No stage directions, no markdown, ready for text-to-speech: {{2.data}}\"}]}]}",
+        "parseResponse": true
+      },
+      "metadata": { "designer": { "x": 560, "y": 0 }, "notes": "Rewrites blog copy into spoken audio script" }
+    },
+    {
+      "id": 4,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "mapper": {
+        "url": "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM",
+        "method": "post",
+        "headers": [
+          { "name": "xi-api-key", "value": "YOUR_ELEVENLABS_API_KEY" },
+          { "name": "Content-Type", "value": "application/json" },
+          { "name": "Accept", "value": "audio/mpeg" }
+        ],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"text\":\"{{3.data.candidates[].content.parts[].text}}\",\"model_id\":\"eleven_multilingual_v2\"}"
+      },
+      "metadata": { "designer": { "x": 860, "y": 0 }, "notes": "Generates studio MP3 audio via ElevenLabs" }
+    },
+    {
+      "id": 5,
+      "module": "google-drive:uploadAFile",
+      "version": 4,
+      "mapper": {
+        "folderId": "YOUR_DRIVE_FOLDER_ID",
+        "fileName": "audio-summary-{{formatDate(now; \"YYYYMMDD-HHmm\")}}.mp3",
+        "data": "{{4.data}}"
+      },
+      "metadata": { "designer": { "x": 1140, "y": 0 }, "notes": "Saves finished MP3 to Google Drive" }
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "source": "NodeDrop Blueprint #05"
+  }
+}
