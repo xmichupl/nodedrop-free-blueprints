@@ -1,13 +1,26 @@
 {
-  "name": "NodeDrop #03 — 24/7 AI Lead Qualifier & ActiveCampaign CRM Router",
+  "name": "24/7 AI Lead Qualifier & CRM Router (Gemini 2.5 Flash)",
   "nodes": [
+    {
+      "parameters": {
+        "content": "## 24/7 AI Lead Qualifier & CRM Router\n\nScores every inbound website form submission from 1–100 using **Google Gemini 2.5 Flash**, syncs enriched contacts to **ActiveCampaign CRM**, and alerts `#sales-hot-leads` in **Slack** with a tailored first reply whenever a lead scores **>= 75**.\n\n### Prerequisites\n- **Google Gemini API Key** (`GEMINI_API_KEY`, free tier via [aistudio.google.com/apikey](https://aistudio.google.com/apikey))\n- **ActiveCampaign API Key** (`ACTIVECAMPAIGN_API_KEY`) & Account URL\n- **Slack OAuth2** credential\n\n### Setup (~6 min)\n1. Copy the **Website Lead Webhook** production URL into your Typeform / Tally / Webflow form.\n2. Configure `GEMINI_API_KEY` and `ACTIVECAMPAIGN_API_KEY` environment variables.\n3. Replace `YOUR_ACCOUNT` in **Sync to ActiveCampaign CRM**.\n4. Pick your `#sales-hot-leads` channel in Slack, test with a sample lead, and activate.",
+        "height": 420,
+        "width": 500,
+        "color": 4
+      },
+      "id": "a1b2c3d4-0003-4000-8000-000000000001",
+      "name": "Overview & Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-360, 120]
+    },
     {
       "parameters": {
         "httpMethod": "POST",
         "path": "nodedrop-lead-intake",
         "responseMode": "onReceived"
       },
-      "id": "webhook-lead-03",
+      "id": "a1b2c3d4-0003-4000-8000-000000000010",
       "name": "Website Lead Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -23,23 +36,23 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"Act as a B2B sales ops analyst. Score this inbound lead from 1 to 100 based on buying intent, clarity, and commercial budget fit. Return strict JSON: {score: number, tier: 'HOT'|'WARM'|'COLD', reason: string, suggested_reply: string}. Lead Name: {{ $json.body.name }} | Email: {{ $json.body.email }} | Company: {{ $json.body.company }} | Message: {{ $json.body.message }}\"\n    }]\n  }],\n  \"generationConfig\": { \"responseMimeType\": \"application/json\" }\n}"
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'Act as a B2B sales ops analyst. Score this inbound lead from 1 to 100 based on buying intent, clarity, and commercial budget fit. Return strict JSON: {score: number, tier: \"HOT\"|\"WARM\"|\"COLD\", reason: string, suggested_reply: string}. Lead Name: ' + ($json.body?.name || '') + ' | Email: ' + ($json.body?.email || '') + ' | Company: ' + ($json.body?.company || '') + ' | Message: ' + ($json.body?.message || '') }] }], generationConfig: { responseMimeType: 'application/json' } }) }}"
       },
-      "id": "gemini-score-03",
+      "id": "a1b2c3d4-0003-4000-8000-000000000020",
       "name": "Gemini AI Lead Scorer",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [450, 300]
+      "position": [460, 300]
     },
     {
       "parameters": {
-        "jsCode": "const lead = $('Website Lead Webhook').first().json.body || {};\nconst ai = JSON.parse($input.first().json.candidates?.[0]?.content?.parts?.[0]?.text || '{}');\nreturn [{\n  json: {\n    name: lead.name || 'Prospect',\n    email: lead.email || '',\n    company: lead.company || 'Unknown',\n    score: Number(ai.score || 50),\n    tier: ai.tier || 'WARM',\n    reason: ai.reason || '',\n    suggested_reply: ai.suggested_reply || ''\n  }\n}];"
+        "jsCode": "const lead = $('Website Lead Webhook').first().json.body || {};\nlet ai = {};\ntry { ai = JSON.parse($input.first().json.candidates?.[0]?.content?.parts?.[0]?.text || '{}'); } catch { ai = {}; }\nreturn [{\n  json: {\n    name: lead.name || 'Prospect',\n    email: lead.email || '',\n    company: lead.company || 'Unknown',\n    score: Number(ai.score || 50),\n    tier: ai.tier || 'WARM',\n    reason: ai.reason || '',\n    suggested_reply: ai.suggested_reply || ''\n  }\n}];"
       },
-      "id": "merge-lead-03",
+      "id": "a1b2c3d4-0003-4000-8000-000000000030",
       "name": "Prepare CRM Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [690, 300]
+      "position": [700, 300]
     },
     {
       "parameters": {
@@ -51,13 +64,13 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"contact\": {\n    \"email\": \"{{ $json.email }}\",\n    \"firstName\": \"{{ $json.name }}\",\n    \"fieldValues\": [\n      { \"field\": \"1\", \"value\": \"{{ $json.tier }} ({{ $json.score }}/100)\" }\n    ]\n  }\n}"
+        "jsonBody": "={{ JSON.stringify({ contact: { email: $json.email, firstName: $json.name, fieldValues: [{ field: '1', value: $json.tier + ' (' + $json.score + '/100)' }] } }) }}"
       },
-      "id": "activecampaign-sync-03",
+      "id": "a1b2c3d4-0003-4000-8000-000000000040",
       "name": "Sync to ActiveCampaign CRM",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [940, 220]
+      "position": [960, 200]
     },
     {
       "parameters": {
@@ -65,23 +78,23 @@
           "number": [{ "value1": "={{ $json.score }}", "operation": "largerEqual", "value2": 75 }]
         }
       },
-      "id": "if-hot-03",
+      "id": "a1b2c3d4-0003-4000-8000-000000000050",
       "name": "Score >= 75?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [940, 420]
+      "position": [960, 420]
     },
     {
       "parameters": {
         "select": "channel",
         "channelId": { "__rl": true, "mode": "name", "value": "#sales-hot-leads" },
-        "text": "=:fire: *HOT LEAD ({{ $json.score }}/100)*\\n• *Contact:* {{ $json.name }} ({{ $json.email }})\\n• *Company:* {{ $json.company }}\\n• *Why:* {{ $json.reason }}\\n• *Suggested Reply:*\\n>{{ $json.suggested_reply }}"
+        "text": "=:fire: *HOT LEAD ({{ $json.score }}/100)*\n• *Contact:* {{ $json.name }} ({{ $json.email }})\n• *Company:* {{ $json.company }}\n• *Why:* {{ $json.reason }}\n• *Suggested Reply:*\n>{{ $json.suggested_reply }}"
       },
-      "id": "slack-hot-03",
+      "id": "a1b2c3d4-0003-4000-8000-000000000060",
       "name": "Instant Hot Lead Slack Ping",
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.3,
-      "position": [1180, 420]
+      "position": [1220, 420]
     }
   ],
   "connections": {
@@ -95,7 +108,8 @@
     },
     "Score >= 75?": { "main": [[{ "node": "Instant Hot Lead Slack Ping", "type": "main", "index": 0 }]] }
   },
+  "pinData": {},
   "active": false,
   "settings": { "executionOrder": "v1" },
-  "meta": { "source": "NodeDrop Blueprint #03" }
+  "meta": { "templateCredsSetupCompleted": false }
 }

@@ -1,11 +1,24 @@
 {
-  "name": "NodeDrop #04 — Automated 6 AM Industry News Radar to Notion & Kit",
+  "name": "Automated 6 AM Industry News Radar to Notion (Gemini 2.5 Flash)",
   "nodes": [
+    {
+      "parameters": {
+        "content": "## Automated 6 AM Industry News Radar\n\nRuns every weekday at **6:00 AM**, pulls top industry RSS headlines, asks **Google Gemini 2.5 Flash** to pick the 5 highest-impact stories with *Why it matters* takeaways, and saves a clean daily executive brief to **Notion**.\n\n### Prerequisites\n- **Google Gemini API Key** (`GEMINI_API_KEY`, free tier via [aistudio.google.com/apikey](https://aistudio.google.com/apikey))\n- **Notion OAuth2 / Internal Integration** credential + a Notion database for daily briefs\n\n### Setup (~5 min)\n1. Customize the RSS feed URL in **Fetch Industry RSS Feed** (default: Hacker News frontpage).\n2. Add your `GEMINI_API_KEY` environment variable.\n3. Select your Notion database in **Save Briefing to Notion**, test once, and activate.",
+        "height": 380,
+        "width": 480,
+        "color": 4
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000001",
+      "name": "Overview & Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-340, 140]
+    },
     {
       "parameters": {
         "rule": { "interval": [{ "field": "cronExpression", "expression": "0 6 * * 1-5" }] }
       },
-      "id": "schedule-04",
+      "id": "a1b2c3d4-0004-4000-8000-000000000010",
       "name": "Weekday 6 AM Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -15,7 +28,7 @@
       "parameters": {
         "url": "https://hnrss.org/frontpage?count=15"
       },
-      "id": "rss-read-04",
+      "id": "a1b2c3d4-0004-4000-8000-000000000020",
       "name": "Fetch Industry RSS Feed",
       "type": "n8n-nodes-base.rssFeedRead",
       "typeVersion": 1.1,
@@ -25,7 +38,7 @@
       "parameters": {
         "jsCode": "const items = $input.all().slice(0, 15).map((i, idx) => `${idx + 1}. ${i.json.title} (${i.json.link})`).join('\\n');\nreturn [{ json: { headlines: items, date: new Date().toISOString().slice(0, 10) } }];"
       },
-      "id": "combine-04",
+      "id": "a1b2c3d4-0004-4000-8000-000000000030",
       "name": "Bundle Top Headlines",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -41,9 +54,9 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"Pick the 5 highest-impact business & AI stories from this list. Write a sharp 90-second executive morning brief in clean Markdown with 'Why it matters' bullets and source URLs.\\n\\n{{ $json.headlines }}\"\n    }]\n  }]\n}"
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'Pick the 5 highest-impact business & AI stories from this list. Write a sharp 90-second executive morning brief in clean Markdown with Why it matters bullets and source URLs.\\n\\n' + ($json.headlines || '') }] }] }) }}"
       },
-      "id": "gemini-brief-04",
+      "id": "a1b2c3d4-0004-4000-8000-000000000040",
       "name": "Gemini AI Executive Editor",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -52,7 +65,7 @@
     {
       "parameters": {
         "resource": "databasePage",
-        "databaseId": { "__rl": true, "mode": "id", "value": "YOUR_NOTION_DATABASE_ID" },
+        "databaseId": { "__rl": true, "mode": "id", "value": "" },
         "title": "=Morning Brief — {{ $('Bundle Top Headlines').first().json.date }}",
         "blockUi": {
           "blockValues": [
@@ -63,7 +76,7 @@
           ]
         }
       },
-      "id": "notion-save-04",
+      "id": "a1b2c3d4-0004-4000-8000-000000000050",
       "name": "Save Briefing to Notion",
       "type": "n8n-nodes-base.notion",
       "typeVersion": 2.2,
@@ -76,7 +89,8 @@
     "Bundle Top Headlines": { "main": [[{ "node": "Gemini AI Executive Editor", "type": "main", "index": 0 }]] },
     "Gemini AI Executive Editor": { "main": [[{ "node": "Save Briefing to Notion", "type": "main", "index": 0 }]] }
   },
+  "pinData": {},
   "active": false,
   "settings": { "executionOrder": "v1" },
-  "meta": { "source": "NodeDrop Blueprint #04" }
+  "meta": { "templateCredsSetupCompleted": false }
 }
