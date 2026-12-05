@@ -1,18 +1,44 @@
 {
-  "name": "Automated 6 AM Industry News Radar to Notion (Gemini 2.5 Flash)",
+  "name": "Multi-Source 6 AM Industry News Radar with Deduplication to Notion & Slack (v1.1)",
   "nodes": [
     {
       "parameters": {
-        "content": "## Automated 6 AM Industry News Radar\n\nRuns every weekday at **6:00 AM**, pulls top industry RSS headlines, asks **Google Gemini 2.5 Flash** to pick the 5 highest-impact stories with *Why it matters* takeaways, and saves a clean daily executive brief to **Notion**.\n\n### Prerequisites\n- **Google Gemini API Key** (`GEMINI_API_KEY`, free tier via [aistudio.google.com/apikey](https://aistudio.google.com/apikey))\n- **Notion OAuth2 / Internal Integration** credential + a Notion database for daily briefs\n\n### Setup (~5 min)\n1. Customize the RSS feed URL in **Fetch Industry RSS Feed** (default: Hacker News frontpage).\n2. Add your `GEMINI_API_KEY` environment variable.\n3. Select your Notion database in **Save Briefing to Notion**, test once, and activate.",
-        "height": 380,
-        "width": 480,
+        "content": "## Multi-Source 6 AM Industry News Radar — v1.1\n\nRuns every weekday at **6:00 AM**, pulls stories from **multiple RSS sources in parallel**, deduplicates and filters out stale/noisy links in JavaScript, guards against empty feed outages, summarizes the top 5 highest-impact stories in strict JSON via **Google Gemini 2.5 Flash**, and delivers both a full **Notion** executive brief and a 60-second **Slack** TL;DR.\n\n### Why v1.1 Guardrails Matter\n- **Multi-Source Merge + URL Deduplication:** Strips UTM query params and removes duplicate stories shared across Hacker News & TechCrunch AI.\n- **Recency & Noise Filter:** Filters out job postings (`Who is hiring`) and stale items older than 48 hours.\n- **Empty-Feed Guardrail (`Has Fresh Stories?`):** Prevents RSS outages from creating blank Notion pages or wasting LLM calls.\n\n### Prerequisites\n- **Google Gemini API Key** (`GEMINI_API_KEY`, free tier at [aistudio.google.com/apikey](https://aistudio.google.com/apikey))\n- **Notion OAuth2 / Internal Integration** + database ID for daily briefs\n- **Slack OAuth2** credential (`#morning-radar` channel — optional)",
+        "height": 480,
+        "width": 520,
         "color": 4
       },
       "id": "a1b2c3d4-0004-4000-8000-000000000001",
       "name": "Overview & Setup Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [-340, 140]
+      "position": [-380, 60]
+    },
+    {
+      "parameters": {
+        "content": "### 1. Parallel RSS Ingestion & Deduplication\nFetches multiple niche feeds in parallel, merges them, strips tracking params, deduplicates URLs, and filters out stale or noisy items.",
+        "height": 340,
+        "width": 700,
+        "color": 5
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000002",
+      "name": "Step 1 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 80]
+    },
+    {
+      "parameters": {
+        "content": "### 2. Guardrail, Structured AI Brief & Delivery\nOnly invokes Gemini when fresh stories exist (`story_count > 0`), validates structured JSON output, and publishes to Notion + Slack in parallel.",
+        "height": 420,
+        "width": 860,
+        "color": 6
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000003",
+      "name": "Step 2 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [900, 80]
     },
     {
       "parameters": {
@@ -22,27 +48,78 @@
       "name": "Weekday 6 AM Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [200, 300]
+      "position": [200, 260]
     },
     {
       "parameters": {
         "url": "https://hnrss.org/frontpage?count=15"
       },
       "id": "a1b2c3d4-0004-4000-8000-000000000020",
-      "name": "Fetch Industry RSS Feed",
+      "name": "Fetch Hacker News RSS",
       "type": "n8n-nodes-base.rssFeedRead",
       "typeVersion": 1.1,
-      "position": [440, 300]
+      "position": [420, 180]
     },
     {
       "parameters": {
-        "jsCode": "const items = $input.all().slice(0, 15).map((i, idx) => `${idx + 1}. ${i.json.title} (${i.json.link})`).join('\\n');\nreturn [{ json: { headlines: items, date: new Date().toISOString().slice(0, 10) } }];"
+        "url": "https://techcrunch.com/category/artificial-intelligence/feed/"
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000021",
+      "name": "Fetch TechCrunch AI RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [420, 340]
+    },
+    {
+      "parameters": {
+        "mode": "append"
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000025",
+      "name": "Merge RSS Sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [640, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const nowMs = Date.now();\nconst maxAgeMs = 48 * 3600 * 1000;\nconst noiseRe = /(who is hiring|ask hn: who wants to be hired|sponsored:|advertorial)/i;\n\nconst seenUrls = new Set();\nconst seenTitles = new Set();\nconst cleanStories = [];\n\nfor (const item of $input.all()) {\n  const title = String(item.json.title || '').trim();\n  const rawLink = String(item.json.link || '').trim();\n  if (!title || !rawLink) continue;\n  if (noiseRe.test(title)) continue;\n\n  const pubRaw = item.json.isoDate || item.json.pubDate;\n  if (pubRaw) {\n    const pubMs = Date.parse(pubRaw);\n    if (Number.isFinite(pubMs) && nowMs - pubMs > maxAgeMs) continue;\n  }\n\n  let canonicalUrl = rawLink.toLowerCase();\n  try {\n    const u = new URL(rawLink);\n    u.search = '';\n    u.hash = '';\n    canonicalUrl = `${u.origin}${u.pathname}`.replace(/\\/$/, '').toLowerCase();\n  } catch {\n    // keep normalized fallback\n  }\n\n  const titleKey = title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();\n  if (seenUrls.has(canonicalUrl) || seenTitles.has(titleKey)) continue;\n\n  seenUrls.add(canonicalUrl);\n  seenTitles.add(titleKey);\n  cleanStories.push({\n    title,\n    url: rawLink,\n    published: pubRaw || ''\n  });\n}\n\nconst topStories = cleanStories.slice(0, 20);\nconst headlines = topStories.map((s, idx) => `${idx + 1}. ${s.title} (${s.url})`).join('\\n');\n\nreturn [{\n  json: {\n    date: new Date().toISOString().slice(0, 10),\n    story_count: topStories.length,\n    has_stories: topStories.length > 0,\n    headlines\n  }\n}];"
       },
       "id": "a1b2c3d4-0004-4000-8000-000000000030",
-      "name": "Bundle Top Headlines",
+      "name": "Deduplicate & Filter Last 48h",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [680, 300]
+      "position": [840, 260]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-stories-01",
+              "leftValue": "={{ $json.has_stories }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000035",
+      "name": "Has Fresh Stories?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1040, 260]
     },
     {
       "parameters": {
@@ -54,24 +131,34 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'Pick the 5 highest-impact business & AI stories from this list. Write a sharp 90-second executive morning brief in clean Markdown with Why it matters bullets and source URLs.\\n\\n' + ($json.headlines || '') }] }] }) }}"
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'You are an executive tech & AI editor. Pick the 5 highest-impact stories from this deduplicated feed and return strict JSON: { theme_of_the_day: string, stories: [{ title: string, url: string, why_it_matters: string, action_item: string }] }. Only use URLs present in the input list.\\n\\n' + ($json.headlines || '') }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) }}"
       },
       "id": "a1b2c3d4-0004-4000-8000-000000000040",
       "name": "Gemini AI Executive Editor",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [920, 300]
+      "position": [1240, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const meta = $('Deduplicate & Filter Last 48h').first().json || {};\nconst raw = $input.first().json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\nlet parsed = {};\ntry {\n  parsed = JSON.parse(raw);\n} catch {\n  parsed = {};\n}\n\nconst stories = Array.isArray(parsed.stories) ? parsed.stories.slice(0, 5) : [];\nconst theme = parsed.theme_of_the_day || 'Daily AI & Tech Briefing';\n\nconst notionMarkdown = [\n  `Theme: ${theme}`,\n  '',\n  ...stories.map((s, i) => `${i + 1}. ${s.title}\\nWhy it matters: ${s.why_it_matters}\\nAction: ${s.action_item}\\nSource: ${s.url}`)\n].join('\\n\\n');\n\nconst slackText = [\n  `:newspaper: *Morning Industry Radar (${meta.date})* — _${theme}_`,\n  ...stories.map((s, i) => `${i + 1}. *<${s.url}|${s.title}>* — ${s.why_it_matters}`)\n].join('\\n');\n\nreturn [{\n  json: {\n    date: meta.date || new Date().toISOString().slice(0, 10),\n    story_count: stories.length,\n    theme,\n    notion_markdown: notionMarkdown,\n    slack_text: slackText\n  }\n}];"
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000045",
+      "name": "Format Notion & Slack Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1460, 260]
     },
     {
       "parameters": {
         "resource": "databasePage",
         "databaseId": { "__rl": true, "mode": "id", "value": "" },
-        "title": "=Morning Brief — {{ $('Bundle Top Headlines').first().json.date }}",
+        "title": "=Morning Brief — {{ $json.date }}",
         "blockUi": {
           "blockValues": [
             {
               "type": "paragraph",
-              "textContent": "={{ $json.candidates[0].content.parts[0].text }}"
+              "textContent": "={{ $json.notion_markdown }}"
             }
           ]
         }
@@ -80,14 +167,52 @@
       "name": "Save Briefing to Notion",
       "type": "n8n-nodes-base.notion",
       "typeVersion": 2.2,
-      "position": [1160, 300]
+      "position": [1700, 180]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": { "__rl": true, "mode": "name", "value": "#morning-radar" },
+        "text": "={{ $json.slack_text }}"
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000055",
+      "name": "Post Morning TL;DR to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [1700, 360]
     }
   ],
   "connections": {
-    "Weekday 6 AM Trigger": { "main": [[{ "node": "Fetch Industry RSS Feed", "type": "main", "index": 0 }]] },
-    "Fetch Industry RSS Feed": { "main": [[{ "node": "Bundle Top Headlines", "type": "main", "index": 0 }]] },
-    "Bundle Top Headlines": { "main": [[{ "node": "Gemini AI Executive Editor", "type": "main", "index": 0 }]] },
-    "Gemini AI Executive Editor": { "main": [[{ "node": "Save Briefing to Notion", "type": "main", "index": 0 }]] }
+    "Weekday 6 AM Trigger": {
+      "main": [[
+        { "node": "Fetch Hacker News RSS", "type": "main", "index": 0 },
+        { "node": "Fetch TechCrunch AI RSS", "type": "main", "index": 0 }
+      ]]
+    },
+    "Fetch Hacker News RSS": {
+      "main": [[{ "node": "Merge RSS Sources", "type": "main", "index": 0 }]]
+    },
+    "Fetch TechCrunch AI RSS": {
+      "main": [[{ "node": "Merge RSS Sources", "type": "main", "index": 1 }]]
+    },
+    "Merge RSS Sources": {
+      "main": [[{ "node": "Deduplicate & Filter Last 48h", "type": "main", "index": 0 }]]
+    },
+    "Deduplicate & Filter Last 48h": {
+      "main": [[{ "node": "Has Fresh Stories?", "type": "main", "index": 0 }]]
+    },
+    "Has Fresh Stories?": {
+      "main": [[{ "node": "Gemini AI Executive Editor", "type": "main", "index": 0 }]]
+    },
+    "Gemini AI Executive Editor": {
+      "main": [[{ "node": "Format Notion & Slack Digest", "type": "main", "index": 0 }]]
+    },
+    "Format Notion & Slack Digest": {
+      "main": [[
+        { "node": "Save Briefing to Notion", "type": "main", "index": 0 },
+        { "node": "Post Morning TL;DR to Slack", "type": "main", "index": 0 }
+      ]]
+    }
   },
   "pinData": {},
   "active": false,
