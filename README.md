@@ -85,6 +85,10 @@ If these 7 free blueprints save you hours, you can support the project and grab 
 - **Engineering Deep-Dives:** [dev.to/nodedrop](https://dev.to/nodedrop)
 - **Short Video Walkthroughs:** [YouTube](https://www.youtube.com/@getnodedrop) · [TikTok](https://www.tiktok.com/@getnodedrop) · [Instagram](https://www.instagram.com/nodedrop/)
 
+## Independence & As-Is Notice
+
+This repository is an independent collection of JSON automation templates for n8n and Make.com and is not affiliated with, sponsored by, or connected to n8n GmbH, Make.com, nodedrop.app, or any third-party workflow engine. All workflows are provided **"as-is"** without warranty — always test with sample data and keep human review on financial or customer-facing outputs.
+
 ## License
 
 MIT License — free to modify and deploy for personal or client projects. See [`LICENSE`](LICENSE).
