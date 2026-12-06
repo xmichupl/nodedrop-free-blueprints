@@ -17,7 +17,7 @@
     {
       "parameters": {
         "httpMethod": "POST",
-        "path": "nodedrop-meeting-transcript",
+        "path": "getfusedrop-meeting-transcript",
         "responseMode": "onReceived"
       },
       "id": "a1b2c3d4-0006-4000-8000-000000000010",

@@ -1,5 +1,5 @@
 {
-  "name": "NodeDrop #07 — E-Commerce Review Responder & Sentiment Radar",
+  "name": "GetFuseDrop #07 — E-Commerce Review Responder & Sentiment Radar",
   "flow": [
     {
       "id": 1,
@@ -65,6 +65,6 @@
   "metadata": {
     "instant": true,
     "version": 1,
-    "source": "NodeDrop Blueprint #07"
+    "source": "GetFuseDrop Blueprint #07"
   }
 }

@@ -1,5 +1,5 @@
 {
-  "name": "NodeDrop #02 — 1 YouTube Video to LinkedIn, X Thread & Kit Newsletter",
+  "name": "GetFuseDrop #02 — 1 YouTube Video to LinkedIn, X Thread & Kit Newsletter",
   "flow": [
     {
       "id": 1,
@@ -84,6 +84,6 @@
     "instant": false,
     "version": 1,
     "scenario": { "roundtrips": 1, "maxErrors": 3, "autoCommit": true, "sequential": false },
-    "source": "NodeDrop Blueprint #02"
+    "source": "GetFuseDrop Blueprint #02"
   }
 }

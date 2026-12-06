@@ -1,5 +1,5 @@
 {
-  "name": "NodeDrop #05 — Blog Post to Studio Audio Podcast with ElevenLabs",
+  "name": "GetFuseDrop #05 — Blog Post to Studio Audio Podcast with ElevenLabs",
   "flow": [
     {
       "id": 1,
@@ -67,6 +67,6 @@
   "metadata": {
     "instant": false,
     "version": 1,
-    "source": "NodeDrop Blueprint #05"
+    "source": "GetFuseDrop Blueprint #05"
   }
 }
