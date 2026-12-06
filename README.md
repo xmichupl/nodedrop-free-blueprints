@@ -62,7 +62,7 @@ flowchart LR
 If these 7 free blueprints save you hours, you can support the project and grab the full **GetFuseDrop Pro Vault ($19 one-time, commercial client license, lifetime updates)** — including Competitor Price Spy (`#08`), AI Cold Outreach Personalizer (`#09`), Support Triage (`#10`), Stripe Failed-Payment Churn Defender (`#11`), Ad Creative Factory (`#12`), Viral Hook Harvester (`#13`), Zero-Touch Client Onboarding (`#14`), and Friday AI CFO Digest (`#15`):
 
 - **Inspect all 15 blueprints:** [getfusedrop.com/#vault](https://getfusedrop.com/#vault)
-- **Instant ZIP on Gumroad:** [nodedrop.gumroad.com/l/nodedrop-vault](https://nodedrop.gumroad.com/l/nodedrop-vault)
+- **Instant ZIP on Gumroad:** [getfusedrop.gumroad.com/l/getfusedrop-vault](https://getfusedrop.gumroad.com/l/getfusedrop-vault)
 
 ---
 
